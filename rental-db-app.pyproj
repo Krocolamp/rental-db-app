@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{EC49D03D-EC6F-4ADB-AD20-A11BB714C352}</ProjectGuid>
+    <ProjectHome>.</ProjectHome>
+    <StartupFile>main.py</StartupFile>
+    <SearchPath>
+    </SearchPath>
+    <WorkingDirectory>.</WorkingDirectory>
+    <OutputPath>.</OutputPath>
+    <Name>rental-db-app</Name>
+    <RootNamespace>rental_db_app</RootNamespace>
+    <LaunchProvider>Standard Python launcher</LaunchProvider>
+    <IsWindowsApplication>False</IsWindowsApplication>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="main.py" />
+    <Compile Include="config.py" />
+    <Compile Include="model\__init__.py" />
+    <Compile Include="model\db.py" />
+    <Compile Include="model\entities.py" />
+    <Compile Include="model\errors.py" />
+    <Compile Include="model\generator.py" />
+    <Compile Include="model\search.py" />
+    <Compile Include="view\__init__.py" />
+    <Compile Include="view\console.py" />
+    <Compile Include="controller\__init__.py" />
+    <Compile Include="controller\app.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="sql\01_extend_schema.sql" />
+    <Content Include="sql\02_generate.sql" />
+    <Content Include="README.md" />
+    <Content Include="requirements.txt" />
+    <Content Include=".env.example" />
+    <Content Include=".gitignore" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="model\" />
+    <Folder Include="view\" />
+    <Folder Include="controller\" />
+    <Folder Include="sql\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
+</Project>

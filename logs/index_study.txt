@@ -1,0 +1,277 @@
+Дослідження індексів B-tree і GIN (варіант 12)
+Сервер: PostgreSQL 19.0 on x86_64-windows
+Обсяг тестових даних: equipment — 100000 рядків, rental — 100000 рядків
+Кожне вимірювання повторено 3 рази, узято найкращий час.
+
+>>> Етап 1. Вимірювання БЕЗ індексів
+  Q1       4.48 мс   Seq Scan           Фільтрація за вузьким діапазоном дат (тиждень)
+  Q2      13.46 мс   Seq Scan           Сортування за датою з обмеженням вибірки
+  Q3       7.75 мс   Seq Scan           Групування та агрегування у діапазоні трьох місяців
+  Q4     132.57 мс   Seq Scan           Повнотекстовий пошук моделі спорядження (GIN)
+  Q5     128.86 мс   Seq Scan           Повнотекстовий пошук за двома лексемами (GIN)
+  Q6       8.12 мс   Seq Scan           Випадок без виграшу: вибірка майже всієї таблиці
+  Q7      32.84 мс   Seq Scan           Випадок без виграшу: пошук підрядка через ILIKE
+
+>>> Етап 2. Створення індексів
+  idx_equipment_model_fts      розмір 976 kB
+  idx_rental_rent_date         розмір 696 kB
+
+>>> Етап 3. Вимірювання З індексами
+  Q1       0.47 мс   Bitmap Index Scan  Фільтрація за вузьким діапазоном дат (тиждень)
+  Q2       0.03 мс   Index Scan         Сортування за датою з обмеженням вибірки
+  Q3       5.24 мс   Bitmap Index Scan  Групування та агрегування у діапазоні трьох місяців
+  Q4       2.83 мс   Bitmap Index Scan  Повнотекстовий пошук моделі спорядження (GIN)
+  Q5       0.95 мс   Bitmap Index Scan  Повнотекстовий пошук за двома лексемами (GIN)
+  Q6       7.88 мс   Seq Scan           Випадок без виграшу: вибірка майже всієї таблиці
+  Q7      32.31 мс   Seq Scan           Випадок без виграшу: пошук підрядка через ILIKE
+
+>>> Підсумкове порівняння
+  Запит     До, мс   Після, мс   Прискорення  Метод доступу після 
+  --------------------------------------------------------------------------
+  Q1          4.48        0.47          9.4x  Bitmap Index Scan   
+  Q2         13.46        0.03        434.4x  Index Scan          
+  Q3          7.75        5.24          1.5x  Bitmap Index Scan   
+  Q4        132.57        2.83         46.8x  Bitmap Index Scan   
+  Q5        128.86        0.95        135.8x  Bitmap Index Scan   
+  Q6          8.12        7.88          1.0x  Seq Scan            
+  Q7         32.84       32.31          1.0x  Seq Scan            
+
+==============================================================================
+ПОВНІ ПЛАНИ ВИКОНАННЯ
+==============================================================================
+
+--- Q1. Фільтрація за вузьким діапазоном дат (тиждень) ---
+SQL:
+    SELECT count(*) AS rentals, sum(total_cost) AS revenue
+    FROM rental
+    WHERE rent_date BETWEEN DATE '2024-03-01' AND DATE '2024-03-07'
+
+  План БЕЗ індексів:
+    Aggregate  (cost=2212.27..2212.28 rows=1 width=40) (actual time=4.450..4.451 rows=1.00 loops=1)
+      Buffers: shared hit=708
+      ->  Seq Scan on rental  (cost=0.00..2208.00 rows=854 width=7) (actual time=0.024..4.331 rows=868.00 loops=1)
+            Filter: ((rent_date >= '2024-03-01'::date) AND (rent_date <= '2024-03-07'::date))
+            Rows Removed by Filter: 99132
+            Buffers: shared hit=708
+    Planning:
+      Buffers: shared hit=34
+    Planning Time: 0.166 ms
+    Execution Time: 4.484 ms
+
+  План З індексами:
+    Aggregate  (cost=775.26..775.27 rows=1 width=40) (actual time=0.460..0.460 rows=1.00 loops=1)
+      Buffers: shared hit=512
+      ->  Bitmap Heap Scan on rental  (cost=13.13..770.95 rows=862 width=7) (actual time=0.084..0.398 rows=868.00 loops=1)
+            Recheck Cond: ((rent_date >= '2024-03-01'::date) AND (rent_date <= '2024-03-07'::date))
+            Heap Blocks: exact=509
+            Buffers: shared hit=512
+            ->  Bitmap Index Scan on idx_rental_rent_date  (cost=0.00..12.91 rows=862 width=0) (actual time=0.047..0.047 rows=868.00 loops=1)
+                  Index Cond: ((rent_date >= '2024-03-01'::date) AND (rent_date <= '2024-03-07'::date))
+                  Index Searches: 1
+                  Buffers: shared hit=3
+    Planning Time: 0.071 ms
+    Execution Time: 0.475 ms
+
+--- Q2. Сортування за датою з обмеженням вибірки ---
+SQL:
+    SELECT rental_id, client_id, rent_date, total_cost
+    FROM rental
+    ORDER BY rent_date DESC
+    LIMIT 20
+
+  План БЕЗ індексів:
+    Limit  (cost=4368.96..4369.01 rows=20 width=19) (actual time=13.447..13.450 rows=20.00 loops=1)
+      Buffers: shared hit=708
+      ->  Sort  (cost=4368.96..4618.96 rows=100000 width=19) (actual time=13.446..13.447 rows=20.00 loops=1)
+            Sort Key: rent_date DESC
+            Sort Method: top-N heapsort  Memory: 27kB
+            Buffers: shared hit=708
+            ->  Seq Scan on rental  (cost=0.00..1708.00 rows=100000 width=19) (actual time=0.015..6.257 rows=100000.00 loops=1)
+                  Buffers: shared hit=708
+    Planning Time: 0.062 ms
+    Execution Time: 13.465 ms
+
+  План З індексами:
+    Limit  (cost=0.29..1.23 rows=20 width=19) (actual time=0.010..0.021 rows=20.00 loops=1)
+      Buffers: shared hit=19
+      ->  Index Scan Backward using idx_rental_rent_date on rental  (cost=0.29..4676.27 rows=100000 width=19) (actual time=0.009..0.019 rows=20.00 loops=1)
+            Index Searches: 1
+            Buffers: shared hit=19
+    Planning Time: 0.083 ms
+    Execution Time: 0.031 ms
+
+--- Q3. Групування та агрегування у діапазоні трьох місяців ---
+SQL:
+    SELECT date_trunc('month', rent_date) AS month,
+    count(*)                       AS rentals,
+    round(avg(total_cost), 2)      AS avg_cost,
+    sum(total_cost)                AS revenue
+    FROM rental
+    WHERE rent_date BETWEEN DATE '2024-01-01' AND DATE '2024-03-31'
+    GROUP BY month
+    ORDER BY month
+
+  План БЕЗ індексів:
+    Sort  (cost=2412.91..2414.73 rows=730 width=80) (actual time=7.723..7.724 rows=3.00 loops=1)
+      Sort Key: (date_trunc('month'::text, (rent_date)::timestamp with time zone))
+      Sort Method: quicksort  Memory: 25kB
+      Buffers: shared hit=708
+      ->  HashAggregate  (cost=2361.76..2378.19 rows=730 width=80) (actual time=7.715..7.718 rows=3.00 loops=1)
+            Group Key: date_trunc('month'::text, (rent_date)::timestamp with time zone)
+            Batches: 1  Memory Usage: 49kB
+            Buffers: shared hit=708
+            ->  Seq Scan on rental  (cost=0.00..2269.51 rows=12301 width=15) (actual time=0.009..6.182 rows=12422.00 loops=1)
+                  Filter: ((rent_date >= '2024-01-01'::date) AND (rent_date <= '2024-03-31'::date))
+                  Rows Removed by Filter: 87578
+                  Buffers: shared hit=708
+    Planning Time: 0.103 ms
+    Execution Time: 7.754 ms
+
+  План З індексами:
+    Sort  (cost=1270.52..1272.34 rows=730 width=80) (actual time=5.188..5.190 rows=3.00 loops=1)
+      Sort Key: (date_trunc('month'::text, (rent_date)::timestamp with time zone))
+      Sort Method: quicksort  Memory: 25kB
+      Buffers: shared hit=720
+      ->  HashAggregate  (cost=1219.37..1235.80 rows=730 width=80) (actual time=5.180..5.183 rows=3.00 loops=1)
+            Group Key: date_trunc('month'::text, (rent_date)::timestamp with time zone)
+            Batches: 1  Memory Usage: 49kB
+            Buffers: shared hit=720
+            ->  Bitmap Heap Scan on rental  (cost=171.12..1126.58 rows=12373 width=15) (actual time=0.343..3.830 rows=12422.00 loops=1)
+                  Recheck Cond: ((rent_date >= '2024-01-01'::date) AND (rent_date <= '2024-03-31'::date))
+                  Heap Blocks: exact=708
+                  Buffers: shared hit=720
+                  ->  Bitmap Index Scan on idx_rental_rent_date  (cost=0.00..168.02 rows=12373 width=0) (actual time=0.278..0.279 rows=12422.00 loops=1)
+                        Index Cond: ((rent_date >= '2024-01-01'::date) AND (rent_date <= '2024-03-31'::date))
+                        Index Searches: 1
+                        Buffers: shared hit=12
+    Planning:
+      Buffers: shared hit=3
+    Planning Time: 0.133 ms
+    Execution Time: 5.241 ms
+
+--- Q4. Повнотекстовий пошук моделі спорядження (GIN) ---
+SQL:
+    SELECT equipment_id, model, serial_number, price_per_day
+    FROM equipment
+    WHERE to_tsvector('simple', model) @@ to_tsquery('simple', 'Trek')
+    ORDER BY price_per_day DESC
+    LIMIT 20
+
+  План БЕЗ індексів:
+    Limit  (cost=27212.30..27212.35 rows=20 width=39) (actual time=132.546..132.549 rows=20.00 loops=1)
+      Buffers: shared hit=949
+      ->  Sort  (cost=27212.30..27213.55 rows=500 width=39) (actual time=132.545..132.547 rows=20.00 loops=1)
+            Sort Key: price_per_day DESC
+            Sort Method: top-N heapsort  Memory: 27kB
+            Buffers: shared hit=949
+            ->  Seq Scan on equipment  (cost=0.00..27199.00 rows=500 width=39) (actual time=0.013..130.949 rows=8191.00 loops=1)
+                  Filter: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'''::tsquery)
+                  Rows Removed by Filter: 91809
+                  Buffers: shared hit=949
+    Planning Time: 0.085 ms
+    Execution Time: 132.568 ms
+
+  План З індексами:
+    Limit  (cost=3379.97..3380.02 rows=20 width=39) (actual time=2.811..2.813 rows=20.00 loops=1)
+      Buffers: shared hit=955
+      ->  Sort  (cost=3379.97..3400.44 rows=8187 width=39) (actual time=2.809..2.811 rows=20.00 loops=1)
+            Sort Key: price_per_day DESC
+            Sort Method: top-N heapsort  Memory: 27kB
+            Buffers: shared hit=955
+            ->  Bitmap Heap Scan on equipment  (cost=64.03..3162.12 rows=8187 width=39) (actual time=0.418..1.875 rows=8191.00 loops=1)
+                  Recheck Cond: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'''::tsquery)
+                  Heap Blocks: exact=949
+                  Buffers: shared hit=955
+                  ->  Bitmap Index Scan on idx_equipment_model_fts  (cost=0.00..61.99 rows=8187 width=0) (actual time=0.341..0.341 rows=8191.00 loops=1)
+                        Index Cond: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'''::tsquery)
+                        Index Searches: 1
+                        Buffers: shared hit=6
+    Planning:
+      Buffers: shared hit=33 read=1
+    Planning Time: 1.632 ms
+    Execution Time: 2.834 ms
+
+--- Q5. Повнотекстовий пошук за двома лексемами (GIN) ---
+SQL:
+    SELECT count(*) AS found
+    FROM equipment
+    WHERE to_tsvector('simple', model)
+    @@ to_tsquery('simple', 'Trek & Tour')
+
+  План БЕЗ індексів:
+    Aggregate  (cost=27199.01..27199.01 rows=1 width=8) (actual time=128.836..128.837 rows=1.00 loops=1)
+      Buffers: shared hit=949
+      ->  Seq Scan on equipment  (cost=0.00..27199.00 rows=2 width=0) (actual time=0.212..128.664 rows=970.00 loops=1)
+            Filter: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'' & ''tour'''::tsquery)
+            Rows Removed by Filter: 99030
+            Buffers: shared hit=949
+    Planning Time: 0.128 ms
+    Execution Time: 128.861 ms
+
+  План З індексами:
+    Aggregate  (cost=1289.74..1289.75 rows=1 width=8) (actual time=0.936..0.936 rows=1.00 loops=1)
+      Buffers: shared hit=627
+      ->  Bitmap Heap Scan on equipment  (cost=26.88..1287.17 rows=1028 width=0) (actual time=0.533..0.908 rows=970.00 loops=1)
+            Recheck Cond: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'' & ''tour'''::tsquery)
+            Heap Blocks: exact=616
+            Buffers: shared hit=627
+            ->  Bitmap Index Scan on idx_equipment_model_fts  (cost=0.00..26.62 rows=1028 width=0) (actual time=0.490..0.490 rows=970.00 loops=1)
+                  Index Cond: (to_tsvector('simple'::regconfig, (model)::text) @@ '''trek'' & ''tour'''::tsquery)
+                  Index Searches: 1
+                  Buffers: shared hit=11
+    Planning:
+      Buffers: shared hit=1
+    Planning Time: 0.086 ms
+    Execution Time: 0.949 ms
+
+--- Q6. Випадок без виграшу: вибірка майже всієї таблиці ---
+SQL:
+    SELECT count(*) AS rentals
+    FROM rental
+    WHERE rent_date >= DATE '2024-01-01'
+
+  План БЕЗ індексів:
+    Aggregate  (cost=2207.97..2207.99 rows=1 width=8) (actual time=8.085..8.086 rows=1.00 loops=1)
+      Buffers: shared hit=708
+      ->  Seq Scan on rental  (cost=0.00..1958.00 rows=99990 width=0) (actual time=0.009..5.035 rows=100000.00 loops=1)
+            Filter: (rent_date >= '2024-01-01'::date)
+            Buffers: shared hit=708
+    Planning Time: 0.085 ms
+    Execution Time: 8.125 ms
+
+  План З індексами:
+    Aggregate  (cost=2208.00..2208.01 rows=1 width=8) (actual time=7.859..7.862 rows=1.00 loops=1)
+      Buffers: shared hit=708
+      ->  Seq Scan on rental  (cost=0.00..1958.00 rows=100000 width=0) (actual time=0.006..4.978 rows=100000.00 loops=1)
+            Filter: (rent_date >= '2024-01-01'::date)
+            Buffers: shared hit=708
+    Planning:
+      Buffers: shared hit=3
+    Planning Time: 0.102 ms
+    Execution Time: 7.883 ms
+
+--- Q7. Випадок без виграшу: пошук підрядка через ILIKE ---
+SQL:
+    SELECT count(*) AS found
+    FROM equipment
+    WHERE model ILIKE '%Tour%'
+
+  План БЕЗ індексів:
+    Aggregate  (cost=2229.30..2229.31 rows=1 width=8) (actual time=32.820..32.821 rows=1.00 loops=1)
+      Buffers: shared hit=949
+      ->  Seq Scan on equipment  (cost=0.00..2199.00 rows=12119 width=0) (actual time=0.024..32.319 rows=12466.00 loops=1)
+            Filter: ((model)::text ~~* '%Tour%'::text)
+            Rows Removed by Filter: 87534
+            Buffers: shared hit=949
+    Planning Time: 0.288 ms
+    Execution Time: 32.842 ms
+
+  План З індексами:
+    Aggregate  (cost=2231.82..2231.83 rows=1 width=8) (actual time=32.288..32.289 rows=1.00 loops=1)
+      Buffers: shared hit=949
+      ->  Seq Scan on equipment  (cost=0.00..2199.00 rows=13129 width=0) (actual time=0.011..31.843 rows=12466.00 loops=1)
+            Filter: ((model)::text ~~* '%Tour%'::text)
+            Rows Removed by Filter: 87534
+            Buffers: shared hit=949
+    Planning Time: 0.102 ms
+    Execution Time: 32.313 ms
