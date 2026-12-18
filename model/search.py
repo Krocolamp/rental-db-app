@@ -18,10 +18,8 @@ from decimal import Decimal
 
 from model import db
 
-# ---------------------------------------------------------------------
 # Запит 1. Оренди за прізвищем клієнта (LIKE) та діапазоном дат видачі.
 #          Три таблиці: rental + client + equipment.
-# ---------------------------------------------------------------------
 SQL_RENTALS_BY_CLIENT = """
 SELECT r.rental_id,
        c.last_name || ' ' || c.first_name AS client_name,
@@ -51,11 +49,9 @@ def search_rentals_by_client(pattern: str, date_from: date, date_to: date,
     })
 
 
-# ---------------------------------------------------------------------
 # Запит 2. Спорядження за категорією, діапазоном ціни та доступністю.
 #          Дві таблиці: equipment + category.
 #          Поєднує рядкову умову, числовий діапазон і логічне значення.
-# ---------------------------------------------------------------------
 SQL_EQUIPMENT_SEARCH = """
 SELECT e.equipment_id,
        c.name AS category_name,
@@ -86,11 +82,9 @@ def search_equipment(category_pattern: str, price_from: Decimal,
     })
 
 
-# ---------------------------------------------------------------------
 # Запит 3. Агрегований звіт за категоріями спорядження.
 #          Чотири таблиці: rental + equipment + category (+ client).
 #          GROUP BY з HAVING за сумою виручки.
-# ---------------------------------------------------------------------
 SQL_REVENUE_BY_CATEGORY = """
 SELECT c.name                                   AS category_name,
        count(*)                                 AS rentals_count,
@@ -118,9 +112,7 @@ def revenue_by_category(date_from: date, date_to: date,
     })
 
 
-# ---------------------------------------------------------------------
 # Запит 4. Найактивніші клієнти за період (сортування та агрегування).
-# ---------------------------------------------------------------------
 SQL_TOP_CLIENTS = """
 SELECT c.client_id,
        c.last_name || ' ' || c.first_name AS client_name,
@@ -147,9 +139,7 @@ def top_clients(since: date, min_rentals: int,
     })
 
 
-# ---------------------------------------------------------------------
 # Запит 5. Незакриті оренди (return_date IS NULL) за моделлю спорядження.
-# ---------------------------------------------------------------------
 SQL_OPEN_RENTALS = """
 SELECT r.rental_id,
        c.last_name || ' ' || c.first_name AS client_name,

@@ -16,9 +16,7 @@ from model.errors import ModelError
 from model_orm.base import session_scope
 from model_orm.models import Category, Client, Equipment, Rental
 
-# =====================================================================
 # category
-# =====================================================================
 
 def _cat_dict(c: Category) -> dict:
     return {"category_id": c.category_id, "name": c.name,
@@ -66,9 +64,7 @@ def delete_category(category_id: int) -> bool:
         return True
 
 
-# =====================================================================
 # client
-# =====================================================================
 
 def _cli_dict(c: Client) -> dict:
     return {"client_id": c.client_id, "last_name": c.last_name,
@@ -118,9 +114,7 @@ def delete_client(client_id: int) -> bool:
         return True
 
 
-# =====================================================================
 # equipment
-# =====================================================================
 
 def _eq_dict(e: Equipment, category_name: str | None = None) -> dict:
     return {"equipment_id": e.equipment_id, "category_id": e.category_id,
@@ -181,9 +175,7 @@ def delete_equipment(equipment_id: int) -> bool:
         return True
 
 
-# =====================================================================
 # rental
-# =====================================================================
 
 def _rent_dict(r: Rental, client_name: str, model: str) -> dict:
     return {"rental_id": r.rental_id, "client_id": r.client_id,
@@ -247,9 +239,7 @@ def delete_rental(rental_id: int) -> bool:
         return True
 
 
-# =====================================================================
 # Службові
-# =====================================================================
 
 _MODELS = {"category": Category, "client": Client,
            "equipment": Equipment, "rental": Rental}

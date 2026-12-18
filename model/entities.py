@@ -20,9 +20,7 @@ from datetime import date
 from model import db
 from model.errors import ModelError
 
-# =====================================================================
 # category
-# =====================================================================
 
 def list_categories(limit: int = 50, offset: int = 0) -> list[dict]:
     return db.fetch_all(
@@ -58,9 +56,7 @@ def delete_category(category_id: int) -> bool:
                       (category_id,)) > 0
 
 
-# =====================================================================
 # client
-# =====================================================================
 
 def list_clients(limit: int = 50, offset: int = 0) -> list[dict]:
     return db.fetch_all(
@@ -99,9 +95,7 @@ def delete_client(client_id: int) -> bool:
                       (client_id,)) > 0
 
 
-# =====================================================================
 # equipment
-# =====================================================================
 
 def list_equipment(limit: int = 50, offset: int = 0) -> list[dict]:
     return db.fetch_all(
@@ -149,9 +143,7 @@ def delete_equipment(equipment_id: int) -> bool:
                       (equipment_id,)) > 0
 
 
-# =====================================================================
 # rental
-# =====================================================================
 
 def list_rentals(limit: int = 50, offset: int = 0) -> list[dict]:
     return db.fetch_all(
@@ -206,9 +198,7 @@ def delete_rental(rental_id: int) -> bool:
                       (rental_id,)) > 0
 
 
-# =====================================================================
 # Службові
-# =====================================================================
 
 def count_rows(table: str) -> int:
     """Кількість рядків у таблиці. Назва таблиці перевіряється за списком,
